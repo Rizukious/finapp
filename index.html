@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d9488" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="FinApp" />
+  <title>FinApp — Catatan Keuangan Pribadi</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+</head>
+<body>
+  <!-- Layar Kunci / Setup Awal -->
+  <div id="setupScreen" class="setup-screen hidden">
+    <div class="setup-card glass-card">
+      <div class="brand-badge">FinApp</div>
+      <h1>Hubungkan Keuangan Anda</h1>
+      <p class="muted-text">Masukkan URL Google Apps Script dan PIN pribadi Anda. Pengaturan ini hanya tersimpan di HP Anda.</p>
+      <form id="setupForm">
+        <label class="field-label">URL Web App Google Apps Script</label>
+        <input type="url" id="setupUrl" class="input-field" placeholder="https://script.google.com/macros/s/.../exec" required />
+        <label class="field-label">PIN Akses Pribadi</label>
+        <input type="password" id="setupPin" class="input-field" inputmode="numeric" placeholder="Masukkan PIN" required />
+        <button type="submit" class="btn-primary full-width">Simpan &amp; Mulai</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Aplikasi Utama -->
+  <div id="appShell" class="app-shell hidden">
+    <header class="top-header glass-surface">
+      <div class="header-left">
+        <div class="logo-dot"></div>
+        <div>
+          <div class="app-title">FinApp</div>
+          <div id="syncStatus" class="sync-status">Siap digunakan</div>
+        </div>
+      </div>
+      <button id="refreshBtn" class="icon-btn" aria-label="Segarkan data" title="Segarkan data">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>
+          <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>
+        </svg>
+      </button>
+    </header>
+
+    <main class="main-content">
+      <!-- TAB 1: DASHBOARD -->
+      <section id="tab-dashboard" class="tab-panel active">
+        <div class="period-bar">
+          <button class="period-chip active" data-period="today">Hari Ini</button>
+          <button class="period-chip" data-period="week">Minggu Ini</button>
+          <button class="period-chip" data-period="month">Bulan Ini</button>
+          <button class="period-chip" data-period="custom">Custom</button>
+        </div>
+
+        <div id="customDateRange" class="custom-range glass-card hidden">
+          <div>
+            <label class="mini-label">Dari Tanggal</label>
+            <input type="date" id="customStartDate" class="input-field compact" />
+          </div>
+          <div>
+            <label class="mini-label">Sampai Tanggal</label>
+            <input type="date" id="customEndDate" class="input-field compact" />
+          </div>
+        </div>
+
+        <!-- Hero Card Saldo -->
+        <div class="hero-card">
+          <div class="hero-label">Saldo Bersih Periode Ini</div>
+          <div id="netBalanceValue" class="hero-amount">Rp 0</div>
+          <div class="hero-split">
+            <div class="split-box income">
+              <span class="split-title">Pemasukan</span>
+              <strong id="totalIncomeValue">Rp 0</strong>
+            </div>
+            <div class="split-box expense">
+              <span class="split-title">Pengeluaran</span>
+              <strong id="totalExpenseValue">Rp 0</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Insight Berguna -->
+        <div class="section-header">
+          <h2>Insight Periode Ini</h2>
+        </div>
+        <div class="insight-grid">
+          <div class="glass-card insight-card">
+            <span class="insight-label">Pengeluaran Terbesar</span>
+            <strong id="insightTopCategory" class="insight-val">-</strong>
+            <span id="insightTopAmount" class="insight-sub">Rp 0</span>
+          </div>
+          <div class="glass-card insight-card">
+            <span class="insight-label">Rata-rata Harian</span>
+            <strong id="insightDailyAvg" class="insight-val">Rp 0</strong>
+            <span id="insightDaysCount" class="insight-sub">0 hari</span>
+          </div>
+          <div class="glass-card insight-card full-span">
+            <span class="insight-label">Perbandingan Periode Sebelumnya</span>
+            <strong id="insightComparison" class="insight-val">Belum ada data pembanding</strong>
+          </div>
+        </div>
+
+        <!-- Ringkasan per Jenis Pemasukan & Pengeluaran -->
+        <div class="section-header">
+          <h2>Ringkasan per Kategori</h2>
+        </div>
+        <div class="summary-split-grid">
+          <div class="glass-card summary-list-card">
+            <div class="summary-card-title income-text">Pemasukan</div>
+            <div id="incomeCategorySummary" class="category-summary-list"></div>
+          </div>
+          <div class="glass-card summary-list-card">
+            <div class="summary-card-title expense-text">Pengeluaran</div>
+            <div id="expenseCategorySummary" class="category-summary-list"></div>
+          </div>
+        </div>
+
+        <!-- Transaksi Terbaru -->
+        <div class="section-header">
+          <h2>Transaksi Terbaru</h2>
+          <button id="seeAllHistoryBtn" class="text-link-btn">Lihat Semua</button>
+        </div>
+        <div id="recentTransactionsList" class="tx-list"></div>
+      </section>
+
+      <!-- TAB 2: RIWAYAT -->
+      <section id="tab-history" class="tab-panel">
+        <div class="glass-card filter-panel">
+          <input type="search" id="searchInput" class="input-field" placeholder="Cari catatan, kategori, atau jenis dana..." />
+          <div class="filter-row">
+            <select id="filterType" class="input-field compact">
+              <option value="ALL">Semua Jenis</option>
+              <option value="Pemasukan">Pemasukan</option>
+              <option value="Pengeluaran">Pengeluaran</option>
+            </select>
+            <select id="filterCategory" class="input-field compact">
+              <option value="ALL">Semua Kategori</option>
+            </select>
+          </div>
+          <div class="filter-row">
+            <input type="date" id="historyStartDate" class="input-field compact" title="Tanggal mulai" />
+            <input type="date" id="historyEndDate" class="input-field compact" title="Tanggal akhir" />
+          </div>
+        </div>
+
+        <div id="historySummaryBar" class="history-summary-bar"></div>
+        <div id="historyList" class="tx-list"></div>
+      </section>
+
+      <!-- TAB 3: ANALITIK / GRAFIK -->
+      <section id="tab-analytics" class="tab-panel">
+        <div class="glass-card chart-card">
+          <h3>Pengeluaran per Kategori</h3>
+          <div class="chart-wrap"><canvas id="categoryChart"></canvas></div>
+        </div>
+        <div class="glass-card chart-card">
+          <h3>Pemasukan vs Pengeluaran</h3>
+          <div class="chart-wrap"><canvas id="comparisonChart"></canvas></div>
+        </div>
+        <div class="glass-card chart-card">
+          <h3>Tren Harian</h3>
+          <div class="chart-wrap"><canvas id="trendChart"></canvas></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: PENGATURAN -->
+      <section id="tab-settings" class="tab-panel">
+        <div class="glass-card settings-card">
+          <h2>Koneksi &amp; Keamanan</h2>
+          <form id="settingsForm">
+            <label class="field-label">URL Web App Google Apps Script</label>
+            <input type="url" id="settingsUrl" class="input-field" required />
+            <label class="field-label">PIN Akses</label>
+            <input type="password" id="settingsPin" class="input-field" inputmode="numeric" required />
+            <button type="submit" class="btn-primary full-width">Simpan Pengaturan</button>
+          </form>
+          <hr class="divider-line" />
+          <button id="exportCsvBtn" class="btn-secondary full-width">Unduh Cadangan CSV</button>
+          <button id="resetAppBtn" class="btn-danger-outline full-width">Putuskan Koneksi dari HP Ini</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav glass-surface">
+      <button class="nav-item active" data-tab="dashboard">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+        <span>Beranda</span>
+      </button>
+      <button class="nav-item" data-tab="history">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M12 7v5l4 2"/></svg>
+        <span>Riwayat</span>
+      </button>
+      <button id="fabAddBtn" class="fab-add" aria-label="Tambah Transaksi">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <button class="nav-item" data-tab="analytics">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+        <span>Grafik</span>
+      </button>
+      <button class="nav-item" data-tab="settings">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Akun</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Modal Tambah / Edit Transaksi -->
+  <div id="txModal" class="modal-backdrop hidden">
+    <div class="modal-sheet glass-card">
+      <div class="modal-header">
+        <h2 id="modalTitle">Tambah Transaksi</h2>
+        <button id="closeModalBtn" class="icon-btn" aria-label="Tutup">✕</button>
+      </div>
+
+      <!-- Pilihan Mode Input: Manual vs Voice Note -->
+      <div id="inputModeSwitch" class="mode-switch">
+        <button type="button" class="mode-btn active" data-mode="manual">Input Manual</button>
+        <button type="button" class="mode-btn" data-mode="voice">🎙️ Voice Note</button>
+      </div>
+
+      <!-- Panel Voice Note -->
+      <div id="voicePanel" class="voice-panel hidden">
+        <button type="button" id="voiceRecordBtn" class="voice-mic-btn">
+          <span class="mic-icon">🎙️</span>
+          <span id="voiceBtnLabel">Ketuk untuk Bicara</span>
+        </button>
+        <p class="voice-hint">Contoh: <em>"Beli bensin 50 ribu pakai cash"</em> atau <em>"Gaji 7 juta BRI"</em></p>
+        <div id="voiceTranscript" class="voice-transcript hidden"></div>
+      </div>
+
+      <form id="txForm">
+        <input type="hidden" id="txId" />
+        <input type="hidden" id="txRowNumber" />
+
+        <div class="type-toggle">
+          <button type="button" class="type-btn active expense" data-type="Pengeluaran">Pengeluaran</button>
+          <button type="button" class="type-btn income" data-type="Pemasukan">Pemasukan</button>
+        </div>
+
+        <label class="field-label">Nominal (Rp)</label>
+        <input type="text" id="txNominal" class="input-field nominal-input" inputmode="numeric" placeholder="0" required />
+        <div class="quick-amounts">
+          <button type="button" class="quick-amt-btn" data-amt="10000">+10rb</button>
+          <button type="button" class="quick-amt-btn" data-amt="25000">+25rb</button>
+          <button type="button" class="quick-amt-btn" data-amt="50000">+50rb</button>
+          <button type="button" class="quick-amt-btn" data-amt="100000">+100rb</button>
+        </div>
+
+        <label class="field-label">Kategori</label>
+        <div id="categoryChips" class="chip-grid"></div>
+
+        <label class="field-label">Jenis Dana</label>
+        <div id="fundChips" class="chip-grid four-col"></div>
+
+        <div class="form-row-two">
+          <div>
+            <label class="field-label">Tanggal</label>
+            <input type="date" id="txDate" class="input-field" required />
+          </div>
+          <div>
+            <label class="field-label">Detail (Opsional)</label>
+            <input type="text" id="txDetail" class="input-field" placeholder="Catatan singkat..." />
+          </div>
+        </div>
+
+        <button type="submit" id="saveTxBtn" class="btn-primary full-width">Simpan Transaksi</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Konfirmasi Hapus -->
+  <div id="confirmDeleteModal" class="modal-backdrop hidden">
+    <div class="confirm-dialog glass-card">
+      <h3>Hapus Transaksi?</h3>
+      <p id="deletePreviewText" class="muted-text">Data yang dihapus akan hilang dari Google Sheets.</p>
+      <div class="confirm-actions">
+        <button id="cancelDeleteBtn" class="btn-secondary">Batal</button>
+        <button id="confirmDeleteBtn" class="btn-danger">Ya, Hapus</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading Overlay & Toast -->
+  <div id="loadingOverlay" class="loading-overlay hidden">
+    <div class="spinner"></div>
+    <span>Menyinkronkan data...</span>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
